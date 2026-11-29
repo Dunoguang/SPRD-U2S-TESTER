@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Linux 终端版 SPRD-U2S-TESTER。"""
+
+import argparse
+import curses
+import locale
+import os
+from pathlib import Path
+from shutil import which
+import signal
+import sys
+
+# Allow running directly from a copied or read-only application directory.
+sys.dont_write_bytecode = True
+
+from demo import DemoSession
+from session import TesterSession
+from tui import TesterTui
+from usb_linux import DEV_USB, load_libusb, ports
+
+
+DEFAULT_TOOL_DIR = Path.home() / "github" / "spreadtrum_flash"
+
+
+def check(args, tool_dir):
+    executable = which(args.spd_dump)
+    print(f"spd_dump      {executable or args.spd_dump + '  [不可执行]'}")
+    auxiliary = which("sfd-up")
+    if auxiliary:
+        print(f"sfd-up        {auxiliary}")
+    missing = False
+    for name in ("1", "2"):
+        path = tool_dir / name
+        exists = path.is_file()
+        print(f"FDL{name}          {path}" + ("" if exists else "  [缺少]"))
+        missing |= not exists
+    has_libusb = True
+    try:
+        load_libusb()
+    except OSError as error:
+        has_libusb = False
+        print(f"libusb        {error}")
+    else:
+        print("libusb        libusb-1.0.so.0")
+    print(f"U2S 密钥      {args.u2s_key}" + ("" if args.u2s_key.is_file() else "  [未配置]"))
+    print(f"日志目录      {args.archive_dir}")
+    usb_root_visible = DEV_USB.is_dir()
+    usb_ok = usb_root_visible
+    devices = ports()
+    if not devices:
+        print("USB           等待 1782:4d00")
+    for device in devices:
+        available = os.access(device.node, os.R_OK | os.W_OK)
+        hint = "" if available else "  [缺少节点或权限]"
+        print(f"USB           {device.name} 1782:4d00 bcdDevice={device.revision:04x} {device.node}{hint}")
+        usb_ok &= available
+    if not usb_root_visible:
+        print(f"USB           本进程看不到 {DEV_USB}")
+    return int(not has_libusb or not usb_ok or (args.mode != "u2s" and (not executable or missing)))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    state = Path(os.getenv("XDG_STATE_HOME") or Path.home() / ".local" / "state")
+    config = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config")
+    parser.add_argument("--mode", choices=("auto", "direct", "kick", "u2s"), default="auto",
+                        help="自动识别、直连 FDL2、Kick 或监听 U2S")
+    parser.add_argument("--spd-dump",
+                        help="spd_dump 路径，默认在工具目录和 PATH 中查找")
+    parser.add_argument("--tool-dir", type=Path, default=os.getenv("SPRD_U2S_TOOL_DIR") or DEFAULT_TOOL_DIR,
+                        help="存放 VP19 FDL 文件 1 和 2 的目录")
+    parser.add_argument("--u2s-key", type=Path,
+                        default=os.getenv("SPRD_U2S_KEY") or config / "sprd-u2s-tester" / "u2s-control.key",
+                        help="U2S 已有控制密钥的路径")
+    parser.add_argument("--archive-dir", type=Path, default=state / "sprd-u2s-tester" / "logs",
+                        help="保存原始日志的目录")
+    parser.add_argument("--create-usb-nodes", action="store_true", default=os.geteuid() == 0,
+                        help="按需补建目标设备的 USB 节点，root 运行时默认开启")
+    parser.add_argument("--no-auto-pet", action="store_true", help="启动时关闭摇篮自动续期")
+    offline = parser.add_mutually_exclusive_group()
+    offline.add_argument("--check", action="store_true", help="显示依赖和 USB 枚举状态")
+    offline.add_argument("--demo", action="store_true", help="用模拟设备打开终端界面")
+    args = parser.parse_args()
+    args.u2s_key = args.u2s_key.expanduser()
+    args.archive_dir = args.archive_dir.expanduser()
+    tool_dir = args.tool_dir.expanduser().resolve()
+    if args.spd_dump:
+        args.spd_dump = os.path.expanduser(args.spd_dump)
+    else:
+        args.spd_dump = which("spd_dump", path=str(tool_dir)) or "spd_dump"
+    if args.check:
+        return check(args, tool_dir)
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        print("请在交互式终端启动 TESTER。", file=sys.stderr)
+        return 1
+    locale.setlocale(locale.LC_ALL, "")
+    if args.demo:
+        session = DemoSession(not args.no_auto_pet)
+    else:
+        session = TesterSession(args.spd_dump, tool_dir, args.archive_dir, args.u2s_key,
+                                auto_pet=not args.no_auto_pet, create_nodes=args.create_usb_nodes)
+
+    def on_term(signum, _frame):
+        raise SystemExit(128 + signum)
+
+    signal.signal(signal.SIGTERM, on_term)
+    curses.set_escdelay(100)
+    try:
+        curses.wrapper(lambda window: TesterTui(window, session, args.mode, demo=args.demo).run())
+    except KeyboardInterrupt:
+        return 130
+    except curses.error as error:
+        print(f"终端初始化失败：{error}，请检查 TERM 和终端设置。", file=sys.stderr)
+        return 1
+    finally:
+        session.stop()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

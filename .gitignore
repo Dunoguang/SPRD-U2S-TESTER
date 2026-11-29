@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.key
+*.pem
+*.log
+*.img
+*.bin
+*.exe
+.env
+/out/
+/init/init
+/gui/1
+/gui/2
+/tui/1
+/tui/2
