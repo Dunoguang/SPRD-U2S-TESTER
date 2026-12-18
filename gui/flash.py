@@ -78,8 +78,10 @@ class FlashSession:
         with self._lock:
             if self._worker is not None:
                 return False
-            if not (self.tool_dir / "SPRDClientCore.exe").is_file():
-                raise FileNotFoundError(self.tool_dir / "SPRDClientCore.exe")
+            missing = [name for name in ("SPRDClientCore.exe", "1", "2")
+                       if not (self.tool_dir / name).is_file()]
+            if missing:
+                raise FileNotFoundError(f"工具目录缺少 {', '.join(missing)}（{self.tool_dir}）")
             python = Path(sys.executable)
             if python.name.casefold() == "pythonw.exe":
                 python = python.with_name("python.exe")
@@ -389,8 +391,12 @@ def _run_client(argv, tool_dir, mode, commands, stop, emit, on_tick=lambda: None
         console = _NativeConsole(stack)
         console.mark_start()
         origin = console.snapshot()
+        dotnet_root = tool_dir / "runtime" / "dotnet"
+        env = None
+        if (dotnet_root / "dotnet.exe").is_file():
+            env = {**os.environ, "DOTNET_ROOT_X64": str(dotnet_root)}
         client = subprocess.Popen(argv, cwd=tool_dir, stdin=console.stdin,
-                                  stdout=console.stdout, stderr=console.stdout)
+                                  stdout=console.stdout, stderr=console.stdout, env=env)
 
         def reap():
             if client.poll() is None:

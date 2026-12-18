@@ -13,3 +13,9 @@ __pycache__/
 /gui/2
 /tui/1
 /tui/2
+/gui/private/
+/gui/runtime/
+/gui/runtimes/
+/gui/drivers/
+/gui/SPRDClientCore.*
+/gui/System.*.dll

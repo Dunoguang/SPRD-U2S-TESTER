@@ -23,8 +23,12 @@ class U2SSession:
     def __init__(self, tool_dir, emit, archive_dir=None, *, key_path=None):
         self.tool_dir = Path(tool_dir).resolve()
         self.archive_dir = Path(archive_dir) if archive_dir else self.tool_dir / "kick-logs" / "tester"
-        self.key_path = Path(key_path) if key_path else Path(os.environ.get("SPRD_U2S_KEY") or
-            (Path(os.environ.get("LOCALAPPDATA", Path.home())) / "SPRD4" / "u2s-control.key"))
+        configured_key = key_path or os.environ.get("SPRD_U2S_KEY")
+        bundled_key = self.tool_dir / "private" / "u2s-control.key"
+        user_key = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "SPRD4" / "u2s-control.key"
+        self.key_path = Path(configured_key) if configured_key else bundled_key
+        if not configured_key and not bundled_key.is_file():
+            self.key_path = user_key
         self.emit = emit
         self.connected = threading.Event()
         self.ready = threading.Event()

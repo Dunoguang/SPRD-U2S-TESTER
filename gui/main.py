@@ -456,10 +456,7 @@ def run_stdio(tool_dir, key_path, source, output, mode="auto"):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    known_tool_dir = Path.home() / "Downloads" / "华强北安卓手表" / "8541e" / "vp19-0313"
-    default_tool_dir = next((p for p in (HERE, HERE.parent, known_tool_dir)
-                             if (p / "SPRDClientCore.exe").is_file()), known_tool_dir)
-    parser.add_argument("--tool-dir", type=Path, default=os.getenv("SPRD_U2S_TOOL_DIR") or default_tool_dir)
+    parser.add_argument("--tool-dir", type=Path, default=os.getenv("SPRD_U2S_TOOL_DIR") or HERE)
     parser.add_argument("--u2s-key", type=Path)
     parser.add_argument("--stdio", action="store_true", help="headless mode with JSON commands and events")
     parser.add_argument("--start-mode", choices=("auto", "direct", "kick", "u2s"), default="auto",

@@ -1,6 +1,10 @@
 # SPRD-U2S-TESTER
 
-在 Windows 上双击 `main.py`，或在 PowerShell 中运行 `py .\main.py`。启动时会立即接管 USB 会话，先退出其他正在使用这台设备的循环脚本或 SPRDClientCore。需要带 Tk 的 Python 和包含 `SPRDClientCore.exe`、`1`、`2` 的工具目录。通过 `--tool-dir` 或 `SPRD_U2S_TOOL_DIR` 指定目录。工具目录有完整的 `usb_log_reader.py`、`u2s_serial.py`、`u2s_host.py` 时优先使用它们，否则使用随 GUI 提供的一套。U2S 密钥默认读取 `%LOCALAPPDATA%\SPRD4\u2s-control.key`，可用 `--u2s-key` 或 `SPRD_U2S_KEY` 指定。
+从 Release 下载 Windows x64 便携包，解压至可写目录。便携包自带 Python、Tcl/Tk、.NET 8 和 SPRDClientCore。请先安装设备供应商提供的 SPRD U2S Diag 串口驱动，将匹配设备的 FDL 文件 `1`、`2` 放到 `Start.cmd` 同目录。双击 `Start.cmd` 即可启动，迁移时复制整个解压目录。启动时会立即接管 USB 会话，先退出其他正在使用这台设备的程序。 [Windows 下载](https://github.com/Dunoguang/SPRD-U2S-TESTER/releases)
+
+使用源码目录时，可以运行 `py .\main.py --tool-dir "C:\path\to\tools"`。需要带 Tk 的 Python 和能够运行 SPRDClientCore 的 .NET 8。
+
+可用 `--tool-dir` 或 `SPRD_U2S_TOOL_DIR` 指定其他工具目录。该目录有完整的 `usb_log_reader.py`、`u2s_serial.py`、`u2s_host.py` 时优先使用它们，否则使用随 GUI 提供的一套。U2S 密钥优先取 `--u2s-key`，其次取 `SPRD_U2S_KEY`、工具目录中的 `private\u2s-control.key` 和 `%LOCALAPPDATA%\SPRD4\u2s-control.key`。`private` 可用于保存本机设备密钥，对外分享目录前请移除该子目录。
 
 - 启动时，有 SPRD U2S 端口就尝试直连，使用 `SPRDClientCore.exe --timeout 90 fdl 1 0x5000 fdl 2 0x9efffe00`；没有端口就使用 `SPRDClientCore.exe --timeout 10 --kick fdl 1 0x5000 fdl 2 0x9efffe00`。U2S 日志读取收到 `995` 时，关闭旧句柄并直接使用 kick，即使同名 COM 口已经出现。
 - FDL2 命令支持中文路径。路径含空格时，用英文双引号括住完整路径。测试器会核对完整回显，匹配后才按回车。
@@ -11,4 +15,4 @@
 
 自动化可直接从 Python 导入 `session.TesterSession`；无需运行 Tk。`emit(kind, **data)` 会从后台线程发出事件，建议放入队列。`start()`、`send_fdl()`、`send_shell()`、`set_auto_pet()`、`reboot()` 和 `stop()` 使用与界面相同的设备流程。`flash_command` 表示命令已核对并提交；摇篮是否真正续期以 `cradle_pet` 为准。不要启动第二个读取同一 COM 口的工具。
 
-终端也可用 `python .\main.py --stdio` 启动同一套流程。每行输入一个 JSON 对象，例如 `{"id":1,"action":"phase"}` 查询状态、`{"id":2,"action":"fdl","command":"reset"}` 提交 FDL2 命令。其他操作为 `shell`（带 `command`）、`auto_pet`（带布尔值 `enabled`）、`reboot` 和 `stop`。输出每行一个 JSON 事件；`request.accepted` 只表示已受理，提交与设备响应看后续事件。
+终端也可用 `.\Start.cmd --stdio` 启动同一套流程。每行输入一个 JSON 对象，例如 `{"id":1,"action":"phase"}` 查询状态、`{"id":2,"action":"fdl","command":"reset"}` 提交 FDL2 命令。其他操作为 `shell`（带 `command`）、`auto_pet`（带布尔值 `enabled`）、`reboot` 和 `stop`。输出每行一个 JSON 事件；`request.accepted` 只表示已受理，提交与设备响应看后续事件。
